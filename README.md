@@ -104,7 +104,7 @@ password: orchestra-demo
 | ⏪ | **Replay** | Re-run a stored prompt with its original pipeline flags to compare behaviour |
 | 🚦 | **Three-axis rate limiting** | Requests per minute, concurrent streams, and a daily token budget — because none of the three bounds the others |
 | 📡 | **SSE streaming** | Real provider token streaming on the direct and both Orchestra routes, with live agent-step events, rendered as Markdown with tables and syntax-highlighted code *(the tools path buffers — see [roadmap](#-future-roadmap))* |
-| 📏 | **LLM-judge evaluation** | A fixed 12-question golden set run through the real pipeline and graded 1-5 by a stronger judge model on correctness, completeness, relevance, and clarity. Every run is tagged with a hash of the prompts, so the Evaluations page charts quality across prompt versions |
+| 📏 | **LLM-judge evaluation** | A fixed 20-question golden set run through the real pipeline and graded 1-5 by a stronger judge model on correctness, completeness, relevance, and clarity. Every run is tagged with a hash of the prompts, so the Evaluations page charts quality across prompt versions |
 | 🧪 | **Tested behaviour** | 141 backend tests covering auth, ownership isolation, the SSE contract, all three pipelines, every rate limit, the pgvector query, and the eval machinery, plus 6 Playwright browser tests — run in CI against real Postgres and Redis |
 
 ---
@@ -776,10 +776,10 @@ without an answer-quality comparison.
 Tests prove the machinery works; they say nothing about whether answers are any
 good. `backend/scripts/run_eval.py` measures that, offline, with a live model:
 
-1. **A fixed golden set** (`app/evaluation/golden_set.py`): 12 questions in three
+1. **A fixed golden set** (`app/evaluation/golden_set.py`): 20 questions in four
    groups — grounded in Orchestra's own reference index, engineering
-   comparisons that take the full pipeline, and short factual questions. Each
-   lists the key points a correct answer must cover.
+   comparisons that take the full pipeline, short factual questions, and harder
+   design questions. Each lists the key points a correct answer must cover.
 2. **An LLM judge** (`gpt-oss-120b`, temperature 0) grades each answer 1–5 on
    correctness, completeness, relevance, and clarity *against those key points*,
    not against its own opinion, with a written rationale. Replies that are not
@@ -793,7 +793,7 @@ evidence) and a row in the database that the Evaluations page charts.
 Answers produced after an agent failed are still judged: skipping them would
 drop the worst answers from the average.
 
-### What the first two runs showed
+### What the first two runs showed (12-question set)
 
 | Run | Prompts | Overall | Correctness | Completeness | Cost | p50 per question |
 |---|---|---:|---:|---:|---:|---:|
@@ -831,6 +831,18 @@ sample size — with `rag` up (4.75 → 5.0), `storage` down (5.0 → 4.75), and
   (3 s apart, the repeat run) degraded 4 of 5 full-route answers; 35 s apart
   (the paced run), 1 of 5. Pass `--pause 35` for runs meant as evidence.
 
+### A harder question set
+
+Eight `hard` questions were added, each full-route with five or six specific key
+points (20 questions, set `c97a6a5a`; not comparable with the runs above). Two
+paced runs of the same prompts (`2979535e`) both scored **4.79** overall and
+**4.59** on the eight hard questions, with 3 of those 8 answers degraded by 429s
+in each run. The set now separates answers: the weakest misses operational
+detail (scaling Server-Sent Events scored 3.50 and 3.25).
+
+The free tier also caps `gpt-oss-20b` at 200,000 tokens per day, so only a few
+full runs fit in a day.
+
 ```bash
 cd backend
 python scripts/run_eval.py --label "my change" --notes "what changed"   # ~10 min, ~1 cent
@@ -849,10 +861,10 @@ Ordered by impact. These are known gaps, stated plainly.
 - [x] **Answer-quality evaluation.** `scripts/run_eval.py` runs a fixed golden
       set through the live pipeline and grades it with an LLM judge; results are
       charted per prompt version on the Evaluations page (see
-      [Evaluation](#-evaluation)). Still open: the golden set is too easy (10 of
-      12 questions score 5.0, so prompt changes cannot be told apart), judged by
-      one model, run once per version, and run by hand rather than on every
-      prompt change.
+      [Evaluation](#-evaluation)). Still open: no held-out
+      questions, one judge model, no human check of its scores, free-tier limits
+      that degrade some answers, and runs are started by hand rather than on
+      every prompt change.
 - [ ] **Genuine token streaming on the tools path.** Direct and both Orchestra
       routes now stream from the provider. The tools path still computes a
       complete answer and emits it in slices, because its answer node inspects

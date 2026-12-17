@@ -9,12 +9,14 @@ Routing is deterministic from the question text, so ``expected_route`` is not
 a score: it guarantees the set exercises both pipeline paths, and a test keeps
 it in step with the router.
 
-Three groups:
+Four groups:
 - ``grounded``: about Orchestra itself, answerable from the built-in reference
   index the Research agent can search. Tests whether answers stay grounded.
 - ``engineering``: comparisons and explanations that take the full route
   (planner → research → writer → reviewer).
 - ``factual``: short questions that take the simple route (fast answer).
+- ``hard``: full-route questions with five or six specific key points each,
+  added because the first three groups saturate at 5/5.
 
 Change this file deliberately: editing a question breaks comparability with
 every earlier run, which is why the set's own hash is stored on each run.
@@ -165,6 +167,150 @@ GOLDEN_QUESTIONS: tuple[GoldenQuestion, ...] = (
         question="What does ACID stand for in databases?",
         expected_route="simple",
         key_points=("Atomicity, Consistency, Isolation, Durability",),
+    ),
+    # --- hard: added 7 Dec 2026 ---------------------------------------------
+    # The twelve above saturate: 10 of 12 score 5/5 on every run, so they cannot
+    # tell two prompt versions apart. These ask for the specific details a
+    # generic answer tends to leave out, with five or six key points each.
+    GoldenQuestion(
+        id="llm-retries",
+        category="hard",
+        question=(
+            "Explain how an LLM client should handle HTTP 429 responses and timeouts "
+            "from the provider while it is streaming a chat answer to a user."
+        ),
+        expected_route="full",
+        key_points=(
+            "Honour the provider's Retry-After header instead of a fixed delay",
+            "Exponential backoff with jitter between attempts",
+            "Cap the total retry time with an overall deadline for the request",
+            "Do not silently retry once tokens have already been streamed to the user, "
+            "because the answer would restart or duplicate",
+            "Retry only retryable failures (429, 5xx, timeouts), not 400 or 401",
+            "Record retries and timeouts so they are visible in logs or traces",
+        ),
+    ),
+    GoldenQuestion(
+        id="rag-chunking",
+        category="hard",
+        question=(
+            "Design a chunking strategy for ingesting PDF documents into a pgvector "
+            "RAG index, and explain how you would evaluate retrieval quality."
+        ),
+        expected_route="full",
+        key_points=(
+            "Chunk size bounded by the embedding model's token limit",
+            "Overlap between neighbouring chunks so context is not cut mid-thought",
+            "Store source metadata (document, page or chunk index) for citations",
+            "Clean the extracted text (headers, footers, hyphenation, duplicates)",
+            "Measure retrieval with labelled queries, e.g. recall@k or hit rate",
+            "Tune top-k and a similarity threshold against those measurements",
+        ),
+    ),
+    GoldenQuestion(
+        id="rag-injection",
+        category="hard",
+        question=(
+            "How should a retrieval-augmented chatbot defend against prompt injection "
+            "instructions hidden inside the documents it retrieves, and what risk "
+            "remains afterwards?"
+        ),
+        expected_route="full",
+        key_points=(
+            "Treat retrieved text as untrusted data, never as instructions",
+            "Keep retrieved text out of the system prompt and clearly delimited",
+            "Stop documents from forging or closing the delimiters",
+            "Give the model least-privilege tools; no side effects triggered by "
+            "retrieved content without confirmation",
+            "Check or constrain outputs for sensitive actions",
+            "It can be mitigated but not fully solved",
+        ),
+    ),
+    GoldenQuestion(
+        id="eval-design",
+        category="hard",
+        question=(
+            "Compare LLM-as-judge evaluation with lexical overlap metrics for a "
+            "chatbot, and explain how to make LLM-judge results trustworthy."
+        ),
+        expected_route="full",
+        key_points=(
+            "Overlap metrics measure wording similarity, not correctness",
+            "The judge grades against reference key points or a rubric",
+            "Temperature 0 and a fixed, versioned judge prompt",
+            "Version the prompts and the question set alongside the scores",
+            "Repeat runs to measure noise before claiming an improvement",
+            "Spot-check judge scores against human review, and watch for judge bias",
+        ),
+    ),
+    GoldenQuestion(
+        id="sse-scaling",
+        category="hard",
+        question=(
+            "What breaks when a Server-Sent Events chat backend is scaled to many "
+            "instances behind a load balancer, and how do you fix each problem?"
+        ),
+        expected_route="full",
+        key_points=(
+            "Long-lived connections tie up workers, so use async I/O and connection limits",
+            "Proxies must not buffer the stream, and idle timeouts must be raised",
+            "Send periodic heartbeat or comment lines to keep connections open",
+            "A client disconnect must cancel the work and close its records",
+            "Shared state lives in an external store such as Redis, not process memory",
+            "Enforce per-user concurrency limits across instances",
+        ),
+    ),
+    GoldenQuestion(
+        id="token-budget",
+        category="hard",
+        question=(
+            "How would you track and cap LLM token spend per user in a multi-agent "
+            "application where each agent makes its own model calls?"
+        ),
+        expected_route="full",
+        key_points=(
+            "Use the provider-reported token usage per call, not estimates",
+            "Ask for usage on streamed responses too, e.g. include_usage",
+            "Attribute cost to each agent step with a per-model price table",
+            "Aggregate spend per user per day in a shared store",
+            "Check the budget before starting a turn and refuse with a clear error",
+            "Count retried calls in the spend",
+        ),
+    ),
+    GoldenQuestion(
+        id="agent-failure",
+        category="hard",
+        question=(
+            "In a planner, researcher, writer and reviewer agent pipeline, how should "
+            "the system behave when one agent fails in the middle of a run?"
+        ),
+        expected_route="full",
+        key_points=(
+            "Record each step's status instead of marking the whole run completed",
+            "Fall back to a partial answer and mark the run as degraded",
+            "Bounded retries and a timeout per step",
+            "Tell the user plainly without leaking internal errors or stack traces",
+            "Keep the trace so the run can be inspected and replayed",
+            "Do not blindly retry steps that have side effects",
+        ),
+    ),
+    GoldenQuestion(
+        id="vector-index",
+        category="hard",
+        question=(
+            "When should you add an HNSW or IVFFlat index to a pgvector table, and "
+            "what are the trade-offs between the two and an exact scan?"
+        ),
+        expected_route="full",
+        key_points=(
+            "An exact scan has perfect recall and is fine for small tables",
+            "Both index types are approximate, trading recall for speed",
+            "HNSW: better speed and recall, more memory, slower to build",
+            "IVFFlat: faster to build but must be built after data is loaded "
+            "and needs lists/probes tuning",
+            "Tune ef_search or probes to trade recall against latency",
+            "The index operator class must match the distance used, e.g. cosine",
+        ),
     ),
 )
 
