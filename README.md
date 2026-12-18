@@ -15,7 +15,7 @@ per-step latency, tokens and cost — so it can be inspected, replayed and evalu
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 
-**[Live demo](https://orchestra.bharathis-ece2023.workers.dev/)** · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](#evaluation) · [Roadmap](#roadmap)
+**[Live demo](https://orchestra.bharathis-ece2023.workers.dev/)** · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](#evaluation)
 
 ![A full-route Orchestra run: planner, research, writer and reviewer complete while the answer streams in](docs/demo.gif)
 
@@ -182,17 +182,6 @@ Live site: pages 100–260 ms warm (Cloudflare), backend `/health/ready` ~90–1
 ## Production features
 
 Startup validation, three-axis rate limiting plus signup-per-IP, security headers (HSTS, CSP, frame and content-type options), request-size caps, host validation, ownership checks returning 404, split liveness/readiness probes, non-root multi-stage containers, and honest run status. CI runs Ruff, pytest (with a guard that fails if the pgvector tests are skipped), ESLint, `tsc`, `next build`, Playwright and both Docker builds; a green run on `main` deploys the frontend.
-
-## Roadmap
-
-Known gaps, stated plainly:
-
-- [ ] **Token streaming on the tools path.** Its answer node inspects the finished text to detect a refusal, which cannot be decided mid-stream.
-- [ ] **Alembic migrations.** Schema comes from `create_all` plus idempotent `ALTER TABLE`, which races across replicas.
-- [ ] **Async handlers.** The chat handler holds its database session for the whole stream, so the pool bounds simultaneous chats at roughly 15.
-- [ ] **HNSW index** on `document_chunks.embedding` (retrieval is an exact scan, fine at demo scale), then **hybrid retrieval and reranking**.
-- [ ] **A real web-search tool.** The built-in `search` covers Orchestra's own architecture and is labelled that way.
-- [ ] **Sliding-window rate limiting**, **structured logs with request IDs**, and **running the eval in CI** when prompts change.
 
 ## Lessons learned
 
